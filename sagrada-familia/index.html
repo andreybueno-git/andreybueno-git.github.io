@@ -63,7 +63,7 @@ body.opened #gl{cursor:pointer}
 .btn.pri:hover:not(:disabled){background:linear-gradient(#f0d894,#cfa04b)}
 .btn{font-size:17px;min-height:50px;padding:0 26px}
 @media (min-width:860px){.stagebar{bottom:18px}}
-#r-close{min-height:44px;font-size:15px}
+#r-close,#r-som{min-height:44px;font-size:15px}
 @media (prefers-reduced-motion:reduce){.rhead,#loading,.taphint{transition:none}}
 </style></head><body class="m-recv">
 <div id="stage">
@@ -72,12 +72,13 @@ body.opened #gl{cursor:pointer}
   <div id="flat" hidden></div>
   <div id="loading">Preparando o seu cartão…</div>
   <div class="rhead" id="rhead"><h1>Um cartão para você</h1><p>de Andrey · toque para abrir</p></div>
-  <div class="stagebar"><button class="btn pri" id="r-open" disabled>Abrir o cartão</button><button class="btn" id="r-close" hidden>Fechar</button></div>
+  <div class="stagebar"><button class="btn pri" id="r-open" disabled>Abrir o cartão</button><button class="btn" id="r-close" hidden>Fechar</button><button class="btn" id="r-som" aria-pressed="true" hidden>Música: ligada</button></div>
 </div>
 <div class="modal" id="reader" hidden role="dialog" aria-modal="true" aria-labelledby="rd-t"><section class="reader">
   <button class="x" id="rd-x" aria-label="Fechar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="rd-t">Feliz Ano Novo 2027</h2>
-  <p class="msg">Desejo que este novo ano seja repleto de alegria, prosperidade, família e paz para todos.</p>
+  <p class="msg">Desejo que este novo ano seja repleto de alegria, prosperidade, família e paz para todos.
+Que Deus possa abençoar vocês e suas famílias cada dia mais, que Ele possa sempre guiar seus passos.</p>
   <p class="from">— Andrey</p>
 </section></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/","postprocessing":"https://cdn.jsdelivr.net/npm/postprocessing@6.36.4/build/index.js","n8ao":"https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js"}}</script>
@@ -87,7 +88,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = id => document.getElementById(id);
 const TEMPLATES = [{ id: 'newyear', label: 'Feliz Ano Novo', ready: true }];
-const CARTAO = { tpl: 'newyear', to: '', from: 'Andrey', photo: null, msg: 'Desejo que este novo ano seja repleto de\nalegria, prosperidade, família e paz\npara todos.' };
+const CARTAO = { tpl: 'newyear', to: '', from: 'Andrey', photo: null, msg: 'Desejo que este novo ano seja repleto de alegria, prosperidade, família e paz para todos.\nQue Deus possa abençoar vocês e suas famílias cada dia mais, que Ele possa sempre guiar seus passos.' };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SMALL = Math.min(screen.width, screen.height) < 700;
 
@@ -1067,7 +1068,47 @@ function renderFlat() {
   const im = document.createElement('img'); im.src = (flatOpen ? floorP.c : coverP.c).toDataURL('image/jpeg', .85); im.alt = ''; if (!flatOpen) im.style.transform = 'rotate(180deg)'; d.append(im);
   f.append(d);
 }
-function setOpen(v, dur) { if (!v) noteView(false); if (renderer && cur) animateTo(v ? 1 : 0, dur); else { flatOpen = v; if (floorP) renderFlat(); onSettled(); } }
+/* ---------- musiquinha: caixinha de música, melodia própria, gerada na hora ---------- */
+const musica = (() => {
+  const BEAT = .52, f = n => 440 * Math.pow(2, (n - 69) / 12);
+  // [nota MIDI, tempos] em 3/4; 0 = pausa
+  const MEL = [[76,1],[79,1],[84,1],[83,2],[79,1],[81,1],[84,1],[81,1],[79,3],[77,1],[81,1],[84,1],[83,1],[81,1],[79,1],[76,1],[74,1],[76,1],[74,3],
+               [76,1],[79,1],[84,1],[86,2],[83,1],[84,1],[81,1],[77,1],[79,3],[81,1],[79,1],[77,1],[76,1],[79,1],[72,1],[74,2],[71,1],[72,3]];
+  const BAIXO = [48,52,45,48,41,43,45,43, 48,43,41,48,41,48,43,48];
+  let ac, out, timer, on = false, ligada = true, i = 0, tMel = 0, tBx = 0, c = 0;
+  function nota(freq, t, dur, vol) {
+    for (const [m, v] of [[1, 1], [2, .22], [3.01, .07]]) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq * m;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(g).connect(out); o.start(t); o.stop(t + dur + .05);
+    }
+  }
+  function agenda() {
+    const lim = ac.currentTime + .6;
+    while (tMel < lim) { const [n, b] = MEL[i]; if (n) nota(f(n), tMel, b * BEAT + .9, .16); tMel += b * BEAT; i = (i + 1) % MEL.length; }
+    while (tBx < lim) { const r = BAIXO[c], menor = r === 45; nota(f(r), tBx, BEAT * 3, .09); nota(f(r + (menor ? 15 : 16)), tBx + BEAT, BEAT * 2, .045); nota(f(r + 19), tBx + BEAT * 2, BEAT * 1.5, .045); tBx += BEAT * 3; c = (c + 1) % BAIXO.length; }
+  }
+  function toca() {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C || !on || !ligada || timer) return;
+    if (!ac) ac = new C(); ac.resume();
+    out = ac.createGain(); out.gain.value = .8; out.connect(ac.destination);
+    i = 0; c = 0; tMel = tBx = ac.currentTime + .15; agenda(); timer = setInterval(agenda, 200);
+  }
+  function para() {
+    if (!timer) return; clearInterval(timer); timer = null; const g = out;
+    g.gain.setTargetAtTime(0, ac.currentTime, .12); setTimeout(() => g.disconnect(), 800);
+  }
+  document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+  return {
+    abrir() { on = true; toca(); }, fechar() { on = false; para(); },
+    alternar() { ligada = !ligada; ligada ? toca() : para(); return ligada; },
+    get estado() { return { on, ligada, tocando: !!timer, ctx: ac && ac.state }; }
+  };
+})();
+$('r-som').onclick = () => { const l = musica.alternar(); $('r-som').textContent = 'Música: ' + (l ? 'ligada' : 'desligada'); $('r-som').setAttribute('aria-pressed', l); };
+if (location.hostname === 'localhost') window.__musica = musica;
+
+function setOpen(v, dur) { v ? musica.abrir() : musica.fechar(); if (!v) noteView(false); if (renderer && cur) animateTo(v ? 1 : 0, dur); else { flatOpen = v; if (floorP) renderFlat(); onSettled(); } }
 
 /* ---------- a tela de quem recebe ---------- */
 function mode() {}
@@ -1080,7 +1121,7 @@ const fecharLeitura = () => { $('reader').hidden = true; };
 $('rd-x').onclick = fecharLeitura;
 $('reader').addEventListener('click', e => { if (e.target.id === 'reader') fecharLeitura(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') fecharLeitura(); });
-function sync() { const o = openP > .5; document.body.classList.toggle('opened', o); $('r-open').hidden = o; $('r-close').hidden = !o; }
+function sync() { const o = openP > .5; document.body.classList.toggle('opened', o); $('r-open').hidden = o; $('r-close').hidden = !o; $('r-som').hidden = !o; }
 onSettled = sync;
 $('r-open').onclick = () => setOpen(true);
 $('r-close').onclick = () => setOpen(false, 1.6);
